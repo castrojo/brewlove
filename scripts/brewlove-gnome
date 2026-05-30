@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# brewlove-gnome — launch brewlove in a GNOME-dialog-sized terminal window.
+#
+# Supports Ghostty and Ptyxis only.
+# Called by the Bazaar hook with the package name (or empty for all).
+#
+# Usage:
+#   brewlove-gnome [package]
+#
+# Terminal sizing targets GNOME Software's progress popup dimensions:
+#   ~560×240px → 64 cols × 12 rows at 16pt monospace
+#
+# Ghostty: sized via --window-width/--window-height/--font-size CLI flags.
+# Ptyxis:  no geometry CLI flags; brewlove emits xterm resize escape sequence
+#          (\033[8;<rows>;<cols>t) from inside the terminal on startup.
+
+set -euo pipefail
+
+BREWLOVE="${BREWLOVE_BIN:-brewlove}"
+PKG="${1:-}"
+THEME="gnome"
+ARGS=(--theme "$THEME" --yes)
+if [ -n "$PKG" ]; then
+  ARGS+=(-- "$PKG")
+fi
+
+# --- Ghostty ---
+if command -v ghostty &>/dev/null; then
+  # Window dimensions for 64×12 at 16pt monospace (~9.6px wide, ~20px tall):
+  #   width:  64 * 9.6 + padding ≈ 630px
+  #   height: 12 * 20  + padding ≈ 280px
+  exec ghostty \
+    --window-width=630 \
+    --window-height=280 \
+    --font-size=16 \
+    --window-decoration=none \
+    --title="brewlove" \
+    -e "$BREWLOVE" "${ARGS[@]}"
+fi
+
+# --- Ptyxis ---
+if command -v ptyxis &>/dev/null; then
+  # No geometry flags; brewlove will emit \033[8;12;64t to resize from within.
+  # -s = standalone (new instance, not a tab in an existing window)
+  exec ptyxis -s -T "brewlove" -x "$BREWLOVE ${ARGS[*]}"
+fi
+
+echo "brewlove-gnome: neither ghostty nor ptyxis found" >&2
+exit 1
